@@ -169,7 +169,17 @@ internal fun CinemaHistoryScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpe
     var confirmClear by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<List<HistoryItem>>(emptyList()) }
 
-    val all = remember(state.history) { state.history.sortedByDescending { it.updateTime }.distinctBy { it.key } }
+    // 历史记录合并只折叠显示、不删库：同片不同源取最近一条；开启换接口合并后跨接口也只留最近一条
+    val all = remember(state.history) {
+        val sorted = state.history.sortedByDescending { it.updateTime }
+            .distinctBy { "${it.historyApi}:${it.vodInfo.sourceKey}:${it.vodInfo.id}" }
+        com.github.tvbox.osc.mobile.data.mergeHistoryRecords(
+            items = sorted,
+            currentApi = state.historyApi.orEmpty(),
+            sameSourceMerge = com.github.tvbox.osc.mobile.data.HistoryMergePrefs.sameSourceMerge,
+            crossApiMerge = com.github.tvbox.osc.mobile.data.HistoryMergePrefs.crossApiMerge,
+        )
+    }
     val watching = remember(all) { all.filter { it.inProgress } }
     // 主视觉先轮在看的，再补最近看过的
     val pool = remember(all, watching) { (watching + all.filterNot { it.inProgress }).take(HeroMax) }
@@ -1903,7 +1913,7 @@ private class SourceGroup(val name: String, val items: List<FavoriteItem>)
 private class DaySection<T>(val label: String, val hint: String, val items: List<T>)
 
 private val HistoryItem.inProgress: Boolean get() = hasProgress && progressRatio < FinishedRatio
-private val HistoryItem.key: String get() = "${vodInfo.sourceKey}:${vodInfo.id}"
+private val HistoryItem.key: String get() = "$historyApi:${vodInfo.sourceKey}:${vodInfo.id}"
 private val FavoriteItem.key: String get() = "f:$rowId"
 private val FavoriteItem.knownSource: String? get() = sourceName?.takeIf { it.isNotBlank() }
 private val FavoriteItem.sourceLabel: String get() = knownSource ?: "未知站源"

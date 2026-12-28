@@ -25,6 +25,10 @@ public interface VodRecordDao {
     @Query("SELECT * FROM vodRecord WHERE apiUrl=:apiUrl ORDER BY updateTime DESC, id DESC")
     LiveData<List<VodRecord>> observeHistory(String apiUrl);
 
+    /** 跨接口历史合并：观察全部接口的播放记录，按更新时间倒序 */
+    @Query("SELECT * FROM vodRecord ORDER BY updateTime DESC, id DESC")
+    LiveData<List<VodRecord>> observeAllHistory();
+
     @Query("select * from vodRecord where apiUrl=:apiUrl and `sourceKey`=:sourceKey and `vodId`=:vodId")
     VodRecord getVodRecord(String apiUrl, String sourceKey, String vodId);
 

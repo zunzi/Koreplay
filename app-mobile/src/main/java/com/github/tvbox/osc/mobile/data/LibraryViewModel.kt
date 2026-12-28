@@ -115,7 +115,10 @@ class LibraryViewModel : ViewModel() {
         }
     }
 
-    fun loadHistory(apiUrl: String = RoomDataManger.currentHistoryApi()) {
+    fun loadHistory(
+        apiUrl: String = RoomDataManger.currentHistoryApi(),
+        includeOtherApis: Boolean = HistoryMergePrefs.crossApiMerge,
+    ) {
         historyObserver?.cancel()
         if (_state.value.historyApi != apiUrl) {
             _state.update { it.copy(historyApi = apiUrl, history = emptyList(), historyLoading = true, totalWatchedMs = 0) }
@@ -127,12 +130,15 @@ class LibraryViewModel : ViewModel() {
                     _state.update { it.copy(totalWatchedMs = total) }
                 }
             }
-            AppDataManager.get().vodRecordDao.observeHistory(apiUrl).asFlow().map { records ->
+            val dao = AppDataManager.get().vodRecordDao
+            val live = if (includeOtherApis) dao.observeAllHistory() else dao.observeHistory(apiUrl)
+            live.asFlow().map { records ->
                 records.mapNotNull { record ->
                     val info = parseVodInfo(record.dataJson) ?: return@mapNotNull null
                     if (info.name.isNullOrBlank()) return@mapNotNull null
                     info.sourceKey = record.sourceKey
-                    HistoryItem(apiUrl, info, record.updateTime, ApiConfig.get().getSource(record.sourceKey)?.name)
+                    val recordApi = record.apiUrl?.takeIf { it.isNotBlank() } ?: apiUrl
+                    HistoryItem(recordApi, info, record.updateTime, ApiConfig.get().getSource(record.sourceKey)?.name)
                 }
             }.flowOn(Dispatchers.IO).collect { list ->
                 _state.update { it.copy(history = list, historyLoading = false) }

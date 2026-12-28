@@ -729,7 +729,22 @@ fun MobileRoot() {
     // Opening is owned by the library page; a second tap replaces an outstanding lookup.
     var libraryRequest by remember { mutableStateOf<Pair<VodItem, HistoryItem?>?>(null) }
     fun openLibraryItem(item: VodItem, history: HistoryItem? = null) {
-        if (history != null && history.historyApi != RoomDataManger.currentHistoryApi()) return
+        // 换接口历史合并：旧接口的历史点开时先切回所属接口，再按原进度续播
+        if (history != null && history.historyApi != RoomDataManger.currentHistoryApi()) {
+            if (!com.github.tvbox.osc.mobile.data.HistoryMergePrefs.crossApiMerge) return
+            val line = apiLines.firstOrNull { it.url == history.historyApi }
+            if (line == null) {
+                Toast.makeText(context, "旧记录所属接口不在当前接口列表中", Toast.LENGTH_SHORT).show()
+                return
+            }
+            activity?.let { act ->
+                apiVm.apply(line, act) {
+                    Toast.makeText(context, "已切换到「${line.name}」继续播放", Toast.LENGTH_SHORT).show()
+                    libraryRequest = item to history
+                }
+            }
+            return
+        }
         val source = com.github.tvbox.osc.api.ApiConfig.get().getSource(item.sourceKey)
         if (item.sourceKey.isNotEmpty() && source == null) {
             libraryRequest = null
